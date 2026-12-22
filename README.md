@@ -11,7 +11,7 @@ Cliente MCP --HTTPS--> McpServer --HTTPS + API key--> Api --TLS--> SQL Server
 | `src/Api` | API REST. Es la única que accede a la base. |
 | `src/McpServer` | Servidor MCP (Streamable HTTP, stateless) en `/mcp`. |
 | `src/Contracts` | DTOs compartidos entre ambos. |
-| `scripts/check-db.cs` | Prueba de conexión a SQL Server. |
+| `scripts` | Prueba de conexión, deploy a Render y smoke test. |
 
 ## Desarrollo local
 
@@ -41,5 +41,27 @@ Ningún secreto va en el repo ni en las imágenes. Si falta una variable, el ser
 
 ## Workflows
 
-- `ci.yml`: compila, ejecuta los tests y construye las imágenes en cada PR.
-- `check-db.yml`: manual. Prueba la conexión con el secret `DB_CONNECTION_STRING` del environment `production`.
+- `ci.yml`: compila y ejecuta los tests. En los PR también construye las imágenes.
+- `deploy.yml`: en cada push a `main` corre el CI, publica las imágenes en GHCR, las despliega en Render (primero la API, después el MCP) y ejecuta un smoke test de punta a punta. El deploy se saltea si faltan los IDs de los servicios.
+- `check-db.yml`: manual. Prueba la conexión con la base.
+
+### Secrets y variables en GitHub
+
+Secrets del environment `production`:
+
+| Secret | Uso |
+|---|---|
+| `DB_CONNECTION_STRING` | Conexión de la API a SQL Server |
+| `INTERNAL_API_KEY` | Clave entre el MCP server y la API |
+| `RENDER_API_KEY` | Cargar variables y desplegar en Render |
+
+Variables del repositorio (no del environment):
+
+| Variable | Ejemplo |
+|---|---|
+| `RENDER_API_SERVICE_ID` | `srv-...` |
+| `RENDER_MCP_SERVICE_ID` | `srv-...` |
+| `RENDER_API_URL` | `https://portfolio-api-xxxx.onrender.com` |
+| `RENDER_MCP_URL` | `https://portfolio-mcp-xxxx.onrender.com` |
+
+GitHub es la única fuente de estos valores: el deploy los copia a Render, así que no hay que editarlos en su panel.
