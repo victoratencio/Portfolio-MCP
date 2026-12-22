@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build -c Release
+      - run: dotnet test --no-build -c Release
+
+  docker:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [Api, McpServer]
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -f src/${{ matrix.service }}/Dockerfile .

@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Portfolio.Contracts</RootNamespace>
+    <AssemblyName>Portfolio.Contracts</AssemblyName>
+  </PropertyGroup>
+</Project>
