@@ -1,0 +1,83 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un deploy por vez, sin cortar el que está en curso.
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { service: Api, image: portfolio-api }
+          - { service: McpServer, image: portfolio-mcp }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Construir y publicar
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ matrix.image }}
+        run: |
+          docker build -f src/${{ matrix.service }}/Dockerfile \
+            --label "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}" \
+            -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" .
+          docker push --all-tags "$IMAGE"
+
+  deploy:
+    needs: publish
+    # Se saltea hasta que los servicios existan en Render y sus IDs estén cargados.
+    if: vars.RENDER_API_SERVICE_ID != '' && vars.RENDER_MCP_SERVICE_ID != ''
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Desplegar la API
+        run: dotnet run scripts/deploy-render.cs
+        env:
+          RENDER_SERVICE_ID: ${{ vars.RENDER_API_SERVICE_ID }}
+          IMAGE: ${{ env.REGISTRY }}/portfolio-api:${{ github.sha }}
+          SET_ConnectionStrings__DefaultConnection: ${{ secrets.DB_CONNECTION_STRING }}
+          SET_Security__ApiKey: ${{ secrets.INTERNAL_API_KEY }}
+
+      - name: Desplegar el MCP server
+        run: dotnet run scripts/deploy-render.cs
+        env:
+          RENDER_SERVICE_ID: ${{ vars.RENDER_MCP_SERVICE_ID }}
+          IMAGE: ${{ env.REGISTRY }}/portfolio-mcp:${{ github.sha }}
+          SET_PortfolioApi__BaseUrl: ${{ vars.RENDER_API_URL }}
+          SET_PortfolioApi__ApiKey: ${{ secrets.INTERNAL_API_KEY }}
+
+      # Recorre todo el camino: MCP -> API -> SQL Server.
+      - name: Smoke test
+        run: bash scripts/smoke-test.sh "${{ vars.RENDER_MCP_URL }}"
